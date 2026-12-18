@@ -46,6 +46,7 @@ everything from this folder.
     pixi install      # first time only; downloads about 5 GB
     pixi run build    # build the ROS packages in ros2_ws/src (again after adding files)
     pixi run test     # unit tests for the state machine and navigation
+    pixi run lab      # Jupyter Lab for the notebooks in experiments/
     pixi shell        # activate ROS 2; type `exit` to leave
 
 Use `pixi run build` instead of plain `colcon build`, which can't find Python when
@@ -100,6 +101,7 @@ Never commit the webhook URL.
 ## Layout
 
 ```
+experiments/                 notebooks: chris/, tana/, data/ (see experiments/README.md)
 models/                      model weights (see models/README.md)
 robot/start.sh               runs on the Raspberry Pi
 ros2_ws/src/caregiver/       our ROS 2 package

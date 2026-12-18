@@ -19,3 +19,8 @@ alerts/
 
 # Secrets (webhook URLs etc.)
 .env
+
+# Recordings and datasets for the experiments: too big for git, share them another way
+experiments/data/*
+!experiments/data/README.md
+.ipynb_checkpoints/

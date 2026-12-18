@@ -11,6 +11,7 @@ scripts = ["ros2_ws/activate.sh"]
 [tasks]
 # CMake can't find this environment's Python on its own, so point it there
 build = { cwd = "ros2_ws", cmd = "colcon build --symlink-install --cmake-args -DPython_EXECUTABLE=$CONDA_PREFIX/bin/python -DPython3_EXECUTABLE=$CONDA_PREFIX/bin/python" }
+lab = "jupyter lab experiments"
 test = { cwd = "ros2_ws/src/caregiver", cmd = "python -m pytest -q -p no:launch_testing -p no:launch_ros test" }
 
 [dependencies]
@@ -19,6 +20,8 @@ ros-humble-desktop = ">=0.10.0,<0.11"
 ros-dev-tools = ">=1.0.3,<2"
 setuptools = "<80"
 pytest = "*"
+jupyterlab = ">=4.7.0,<5"
+ipykernel = ">=7.4.0,<8"
 
 [pypi-dependencies]
 # Thumbs-up model: MediaPipe hand landmarks + a scikit-learn classifier.
