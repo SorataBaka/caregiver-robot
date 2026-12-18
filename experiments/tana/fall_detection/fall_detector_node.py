@@ -2,8 +2,11 @@
 
 The robot does NOT move: this node only subscribes to images and publishes results.
 
-Subscribes
-  cap_image          sensor_msgs/Image (from the sample image_capture on the Pi)
+Subscribes (parameter image_topic)
+  /image_raw/compressed  sensor_msgs/CompressedImage (default; team robot/start.sh,
+                         v4l2_camera). JPEG = small, best over Wi-Fi.
+  /image_raw or cap_image  sensor_msgs/Image (raw). Any topic not ending in
+                         "/compressed" is read as a raw Image.
 Publishes
   /fall_state        std_msgs/String   UPRIGHT / FALLING / FALLEN / LYING / PARTIAL / NO_PERSON
   /person_offset     std_msgs/Float32  where the person is left/right in the image:
@@ -11,6 +14,7 @@ Publishes
                                        NaN = nobody (used in Step 4 to turn the robot)
 
 Run:  ros2 run hello fall_detector_node
+      ros2 run hello fall_detector_node --ros-args -p image_topic:=cap_image   (ch.9 sample)
       ros2 run hello fall_detector_node --ros-args -p rotate:=180     (camera upside down)
       ros2 run hello fall_detector_node --ros-args -p log:=~/ros2_ws/docs/fall_detection/step3_log.csv
 Keys (image window): q = quit, r = reset, f = fake fall (rotate 90 deg)
@@ -21,12 +25,13 @@ import os
 import time
 
 import cv2
+import numpy as np
 import rclpy
 from cv_bridge import CvBridge
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import CompressedImage, Image
 from std_msgs.msg import Float32, String
 
 try:   # inside the ROS package `hello`
@@ -43,26 +48,33 @@ ROTATIONS = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180,
 class FallDetectorNode(Node):
     def __init__(self):
         super().__init__('fall_detector')
-        self.declare_parameter('image_topic', 'cap_image')
+        self.declare_parameter('image_topic', '/image_raw/compressed')
         self.declare_parameter('rotate', 0)          # 0 / 90 / 180 / 270
         self.declare_parameter('show', True)
         self.declare_parameter('log', '')
         self.declare_parameter('sudden', 1.0)
         self.declare_parameter('confirm', 1.5)
-        self.declare_parameter('best_effort', False)
+        self.declare_parameter('qos', 'auto')       # auto / best_effort / reliable
 
         topic = self.get_parameter('image_topic').value
         self.rotate = int(self.get_parameter('rotate').value)
         self.show = bool(self.get_parameter('show').value)
 
         # depth 1: keep only the NEWEST image, so a slow Wi-Fi never builds up a
-        # delay queue. RELIABLE by default: with Fast DDS, BEST_EFFORT dropped
-        # almost every 640x480 raw image (~0.9 MB, many UDP fragments).
-        best_effort = bool(self.get_parameter('best_effort').value)
+        # delay queue. Measured (Step 3):
+        #   compressed ~32 KB over class Wi-Fi: BEST_EFFORT 6.4 fps, RELIABLE 2.8 fps
+        #     (RELIABLE keeps re-sending lost pieces of old pictures)
+        #   raw 640x480 ~0.9 MB on localhost: BEST_EFFORT 0.2 fps, RELIABLE 20 fps
+        # so "auto" = BEST_EFFORT for compressed, RELIABLE for raw.
+        self.compressed = topic.endswith('/compressed')
+        mode = str(self.get_parameter('qos').value)
+        if mode == 'auto':
+            mode = 'best_effort' if self.compressed else 'reliable'
         qos = QoSProfile(depth=1, history=HistoryPolicy.KEEP_LAST,
-                         reliability=(ReliabilityPolicy.BEST_EFFORT if best_effort
+                         reliability=(ReliabilityPolicy.BEST_EFFORT if mode == 'best_effort'
                                       else ReliabilityPolicy.RELIABLE))
-        self.sub = self.create_subscription(Image, topic, self.on_image, qos)
+        msg_type = CompressedImage if self.compressed else Image
+        self.sub = self.create_subscription(msg_type, topic, self.on_image, qos)
         self.pub_state = self.create_publisher(String, '/fall_state', 10)
         self.pub_offset = self.create_publisher(Float32, '/person_offset', 10)
 
@@ -77,6 +89,7 @@ class FallDetectorNode(Node):
         self.rx_times = []          # receive times of the last ~30 images (for fps)
         self.proc_ms = 0.0
         self.quit = False
+        self.warned = False
 
         self.log_f = self.writer = None
         path = self.get_parameter('log').value
@@ -90,13 +103,19 @@ class FallDetectorNode(Node):
 
         # Warn if no images arrive (Pi node not running / network problem)
         self.create_timer(3.0, self.check_alive)
-        self.get_logger().info(f'Waiting for images on "{topic}" ...')
+        self.get_logger().info(f'Waiting for images on "{topic}" '
+                               f'({"compressed" if self.compressed else "raw"}, {mode}) ...')
 
     def check_alive(self):
-        if not self.rx_times or time.monotonic() - self.rx_times[-1] > 3.0:
+        # warn ONCE per outage (v1 repeated it every 3 s and flooded the terminal)
+        stale = not self.rx_times or time.monotonic() - self.rx_times[-1] > 3.0
+        if stale and not self.warned:
             self.get_logger().warn(
-                'No images for 3 s. Is image_capture running on the Pi? '
-                'Check: ros2 topic list | grep cap_image')
+                'No images for 3 s. Is the camera running on the Pi? '
+                'Check: ros2 node list (should show /v4l2_camera)')
+        elif not stale and self.warned:
+            self.get_logger().info('Images are arriving again')
+        self.warned = stale
 
     def on_image(self, msg):
         now = time.monotonic()
@@ -105,7 +124,12 @@ class FallDetectorNode(Node):
         if len(self.rx_times) > 1:
             rx_fps = (len(self.rx_times) - 1) / max(self.rx_times[-1] - self.rx_times[0], 1e-3)
 
-        frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+        if self.compressed:
+            frame = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR)
+            if frame is None:
+                return
+        else:
+            frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
         if self.rotate in ROTATIONS:
             frame = cv2.rotate(frame, ROTATIONS[self.rotate])
         if self.fake_fall:

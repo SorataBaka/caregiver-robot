@@ -1,0 +1,31 @@
+device: mps
+classes: {'Falling': 1376, 'Sitting': 2276, 'Sleeping': 2689, 'Standing': 3987}
+class weights: {'Falling': 1.88, 'Sitting': 1.13, 'Sleeping': 0.96, 'Standing': 0.65}
+Downloading: "https://download.pytorch.org/models/mobilenet_v3_large-5c1a4163.pth" to /Users/tana/.cache/torch/hub/checkpoints/mobilenet_v3_large-5c1a4163.pth
+phase 1: backbone frozen for 2 epochs
+ep  1  loss 0.818  train 0.725  val acc 0.789  macroF1 0.765  fall R 0.690 F1 0.703  (87 s)
+ep  2  loss 0.717  train 0.780  val acc 0.803  macroF1 0.783  fall R 0.853 F1 0.717  (51 s)
+phase 2: whole network fine-tuned
+ep  3  loss 0.618  train 0.826  val acc 0.839  macroF1 0.827  fall R 0.784 F1 0.786  (151 s)
+ep  4  loss 0.500  train 0.882  val acc 0.867  macroF1 0.856  fall R 0.843 F1 0.838  (158 s)
+ep  5  loss 0.443  train 0.904  val acc 0.869  macroF1 0.860  fall R 0.866 F1 0.843  (155 s)
+ep  6  loss 0.400  train 0.926  val acc 0.871  macroF1 0.863  fall R 0.908 F1 0.851  (157 s)
+ep  7  loss 0.365  train 0.942  val acc 0.875  macroF1 0.863  fall R 0.908 F1 0.839  (713 s)
+ep  8  loss 0.341  train 0.957  val acc 0.877  macroF1 0.864  fall R 0.925 F1 0.850  (232 s)
+ep  9  loss 0.324  train 0.965  val acc 0.882  macroF1 0.871  fall R 0.882 F1 0.853  (141 s)
+ep 10  loss 0.308  train 0.974  val acc 0.881  macroF1 0.871  fall R 0.866 F1 0.856  (140 s)
+ep 11  loss 0.298  train 0.978  val acc 0.884  macroF1 0.873  fall R 0.908 F1 0.859  (140 s)
+ep 12  loss 0.294  train 0.979  val acc 0.883  macroF1 0.872  fall R 0.882 F1 0.853  (140 s)
+
+=== TEST (used once) ===
+accuracy 0.881   macro-F1 0.874   (best epoch 11)
+  Falling   P 0.816  R 0.863  F1 0.839  (n=292)
+  Sitting   P 0.823  R 0.751  F1 0.785  (n=538)
+  Sleeping  P 0.992  R 0.964  F1 0.978  (n=525)
+  Standing  P 0.872  R 0.918  F1 0.894  (n=853)
+fallen vs not: precision 0.816  recall 0.863  F1 0.839   (missed falls 40, false alarms 57)
+confusion (rows=true): ['Falling', 'Sitting', 'Sleeping', 'Standing']
+[[252  29   1  10]
+ [ 29 404   3 102]
+ [ 13   3 506   3]
+ [ 15  55   0 783]]

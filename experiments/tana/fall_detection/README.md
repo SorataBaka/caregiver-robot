@@ -17,27 +17,29 @@ States: `UPRIGHT`, `FALLING`, `FALLEN` (alarm), `LYING`, `PARTIAL`, `NO_PERSON`.
 |---|---|
 | `fall_utils.py` | `PoseTracker` (MediaPipe), `pose_features()`, `FallDetector` (time-based state machine), drawing |
 | `fall_camera_test.py` | laptop webcam or video file test, no ROS |
-| `fall_detector_node.py` | ROS node: `cap_image` → `/fall_state` (String), `/person_offset` (Float32, -1 left … +1 right) |
+| `fall_detector_node.py` | ROS node: `/image_raw/compressed` (default; raw `Image` topics also work) → `/fall_state` (String), `/person_offset` (Float32, -1 left … +1 right) |
 | `logs/step2_v1_log.csv` | webcam log of v1 (many false alarms, analysed in step2_report) |
 | `logs/step2_v2_log.csv` | webcam log of v2 (fixed) |
+| `step3_report.md`, `logs/step3_robot_log.csv` | robot camera over ROS: 32 fps, 11 ms per frame |
 
 ## Run (inside `pixi shell`, from this folder)
 ```bash
 python fall_camera_test.py                       # webcam; keys: q quit, r reset, f fake fall (rotate 90°)
 python fall_camera_test.py --video fall1.mov     # recorded clip
-python fall_detector_node.py                     # needs the robot publishing cap_image
+python fall_detector_node.py                     # needs robot/start.sh running (camera on /image_raw/compressed)
 ```
 The pose model (`pose_landmarker_full.task`, ~9 MB) downloads on first run to `~/ros2_ws/models/`.
 
 ## Status
 - [x] Step 1: pose and torso angle on the webcam
 - [x] Step 2: time-based fall rule; fixed false alarms when sitting at a desk
-- [ ] Step 3: robot camera over ROS (fps, distance at which the full torso is visible)
-- [ ] Step 4: turn the robot to keep the person centered
+- [x] Step 3: robot camera over ROS: 32 fps received, 11 ms per frame (on a phone hotspot; see below)
+- [x] Step 4–5: trained our own CNN classifier instead of hand-written rules: see [../fall_cnn](../fall_cnn)
 - [ ] Evaluate on recorded fall clips
 - [ ] Fit into the `caregiver` contract `FallDetector(model_path).detect(frame) -> list[Person]`
       (this detector is MediaPipe + time-based, not a trained YOLO `fall_pose.pt`)
 
-## Note for `camera.py`
-In our test, a subscriber with **BEST_EFFORT** QoS received only 2 of ~280 **raw** 640×480 images (Fast DDS, localhost).
-RELIABLE with depth 1 received ~20 fps. Compressed images are small, so BEST_EFFORT is probably fine for those, but raw `Image` topics need RELIABLE.
+## Notes for the team (measured in Step 3)
+- **Class Wi-Fi is not usable for video:** ping Mac→router 4.7 ms, but Mac→Pi **4,300 ms**. On a phone hotspot: Mac→Pi 9 ms and 32 fps.
+- **QoS:** for `/image_raw/compressed` over Wi-Fi, BEST_EFFORT gave 6.4 fps vs RELIABLE 2.8 fps. For **raw** 640×480 images on localhost it was the opposite (BEST_EFFORT 0.2 fps, RELIABLE 20 fps). `camera.py` uses BEST_EFFORT, which is right for compressed.
+- `/person_offset` can go beyond ±1 (e.g. -1.33) when a person is cut off at the image edge, so clamp it before steering.
