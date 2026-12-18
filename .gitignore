@@ -1,0 +1,21 @@
+# ROS 2: environment and colcon output (rebuild with `pixi run build`)
+.pixi/*
+!.pixi/config.toml
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Downloaded automatically on first run
+models/hand_landmarker.task
+models/yolo11*-pose.pt
+
+# Snapshots saved when an alert is sent
+alerts/
+
+# Secrets (webhook URLs etc.)
+.env
